@@ -20,11 +20,14 @@ try{
  pass('Name picker and long invitation reflow at 320/390 in both themes');
  await page.goto(base+'/dev/weekend-review');
  // The development preview can finish streaming before React attaches form handlers.
- await page.waitForFunction(()=>{const form=document.querySelector('form');return form&&Object.keys(form).some(key=>key.startsWith('__reactProps$')&&typeof form[key]?.action==='function');});
+ await page.waitForFunction(()=>{const form=document.querySelector('form');return form&&Object.keys(form).some(key=>key.startsWith('__reactProps$')&&typeof form[key]?.onSubmit==='function');});
  await page.getByRole('button',{name:'Create event',exact:true}).click();
  await expect(page.locator('form [role="alert"]')).toBeVisible();await page.getByLabel('Event name',{exact:true}).fill('Disposable validation only');
- await page.getByLabel('End date',{exact:true}).fill('2026-01-01');await page.getByRole('button',{name:'Create event',exact:true}).click();
+ await page.getByLabel('Start date',{exact:true}).fill('2026-12-17');
+ await page.getByLabel('End date',{exact:true}).fill('2026-12-16');await page.getByRole('button',{name:'Create event',exact:true}).click();
  await expect(page.locator('form [role="alert"]')).toContainText('End date');assert.equal(await page.getByLabel('Event name',{exact:true}).inputValue(),'Disposable validation only');await noOverflow('Dates at 390');await shot('event-inline-validation');
+ await expect(page.getByLabel('Start date',{exact:true})).toHaveValue('2026-12-17');
+ await expect(page.getByLabel('End date',{exact:true})).toHaveValue('2026-12-16');
  pass('Event name/date validation stays inline and retains draft');
  await page.goto(base+'/dev/weekend-review?screen=finish');await page.getByRole('button',{name:'Move Miko up',exact:true}).click();
  assert((await page.getByRole('list',{name:'Podium'}).innerText()).indexOf('Miko')<(await page.getByRole('list',{name:'Podium'}).innerText()).indexOf('Scott'));
@@ -56,6 +59,22 @@ try{
  assert.equal(await page.getByText('Previous round results',{exact:true}).count(),0);pass('Four report controls/eight standings fit focus Room in both themes, first round has no previous-results disclosure');
  for(const width of [320,768,1024]){await page.setViewportSize({width,height:844});await noOverflow('Room '+width);}
  pass('Room reflow at 320/768/1024');
+ await page.getByRole('button',{name:'Tournament tools',exact:true}).click();
+ await page.getByText('End tournament early',{exact:true}).click();
+ await expect(page.getByRole('dialog').getByText(/Report the current round before ending early/)).toBeVisible();
+ await expect(page.getByRole('button',{name:'End tournament with these places'})).toHaveCount(0);
+ await page.getByText('Drop a player',{exact:true}).click();
+ const drop=page.getByRole('button',{name:'Drop Craig',exact:true});
+ await drop.click();
+ const confirmation=page.getByRole('group',{name:'Confirm drop for Craig'});
+ await expect(confirmation.getByText(/open match will count as a loss/)).toBeVisible();
+ await confirmation.getByRole('button',{name:'Cancel',exact:true}).click();
+ await expect(drop).toBeVisible();
+ await page.goto(base+'/dev/weekend?screen=room&state=drawn-final');
+ await expect(page.getByText('Final needs a winner',{exact:true})).toBeVisible();
+ await expect(page.getByRole('link',{name:'Correct final result',exact:true})).toBeVisible();
+ await expect(page.getByRole('link',{name:'Review places and finish',exact:true})).toHaveCount(0);
+ pass('Room explains early Finish, confirms a named drop, and directs a drawn final to correction');
  await page.setViewportSize({width:390,height:844});await page.goto(base+'/dev/weekend?screen=stats&state=finished&view=head-to-head&player=all');
  assert(await page.locator('.encounter-card').count()>0);await noOverflow('Head-to-head');await shot('head-to-head-390');pass('Head-to-head uses readable format columns and shared encounter counts');
  await page.goto(base+'/dev/weekend?screen=recap&state=finished');await page.getByRole('button',{name:'Choose PNG pages',exact:true}).click();

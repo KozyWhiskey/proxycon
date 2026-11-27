@@ -1,6 +1,6 @@
 import type { EventBoard } from './event-board';
 import { matchPlayers, currentRound, standingsFor } from './event-board-view';
-import { chicagoToday, commanderKey, needsSeats, type StatGame, type Result } from './weekend';
+import { chicagoToday, commanderKey, finalHasWinner, needsSeats, quickGameLabel, type StatGame, type Result } from './weekend';
 export function eventDateState(event: {
     is_active?: boolean | null;
     start_date: string | null;
@@ -56,8 +56,21 @@ export function personalAssignments(board: EventBoard, profileId = board.userId)
             out.push({ id: t.id, href, context, title: mine.place ? ('Your place: ' + mine.place) : 'Tournament finished', detail: suffix, action: 'View final results' });
             continue;
         }
-        const final = board.matches.find(m => m.tournament_id === t.id && m.is_final && matchPlayers(board, m.id).some(p => p.profile_id === profileId && !p.result));
-        const active = final || r.matches.find(m => matchPlayers(board, m.id).some(p => p.profile_id === profileId));
+        const final = board.matches.find(m => m.tournament_id === t.id && m.is_final);
+        const finalists = final ? matchPlayers(board, final.id) : [];
+        const finalOpen = Boolean(final && !finalHasWinner(finalists.map(p => p.result)));
+        if (final && finalOpen && finalists.length && finalists.every(p => p.result)) {
+            const isFinalist = finalists.some(p => p.profile_id === profileId);
+            out.push({
+                id: t.id, href: isFinalist ? href + '/match/' + final.id : href + '#final', context,
+                title: isFinalist ? finalists.filter(p => p.profile_id !== profileId).map(p => p.name).join(' / ') : 'Final needs a winner',
+                detail: isFinalist ? 'Final needs a winner' : suffix,
+                action: isFinalist ? 'Correct final result' : 'View final',
+                table: isFinalist ? tableName(final) : undefined,
+            });
+            continue;
+        }
+        const active = (finalOpen && finalists.some(p => p.profile_id === profileId) ? final : undefined) || r.matches.find(m => matchPlayers(board, m.id).some(p => p.profile_id === profileId));
         if (active) {
             const ps = matchPlayers(board, active.id);
             const me = ps.find(p => p.profile_id === profileId);
@@ -73,7 +86,6 @@ export function personalAssignments(board: EventBoard, profileId = board.userId)
         }
         const pending = r.matches.filter(m => matchPlayers(board, m.id).some(p => !p.result)).length;
         const allIn = r.round > 0 && pending === 0;
-        const finalOpen = board.matches.some(m => m.tournament_id === t.id && m.is_final && matchPlayers(board, m.id).some(p => !p.result));
         if (allIn && r.round >= (t.max_rounds || 1) && !finalOpen) {
             out.push({ id: t.id, href, context, title: t.finished_at ? 'Places need confirming again' : 'All results in · places awaiting Finish', detail: suffix, action: 'Review places and finish' });
             continue;
@@ -89,7 +101,7 @@ export function personalAssignments(board: EventBoard, profileId = board.userId)
         const p = matchPlayers(board, m.id);
         if (!p.some(p => p.profile_id === profileId && !p.result))
             continue;
-        out.push({ id: m.id, href: '/events/' + board.event.id + '/match/' + m.id, context: board.event.name + ' · ' + (m.format_label || m.game_type), title: p.filter(p => p.profile_id !== profileId).map(p => p.name).join(' / '), table: m.format_label || 'Quick game', detail: 'Quick game · In progress', action: 'Report result' });
+        out.push({ id: m.id, href: '/events/' + board.event.id + '/match/' + m.id, context: board.event.name, title: p.filter(p => p.profile_id !== profileId).map(p => p.name).join(' / '), table: quickGameLabel(m.game_type, m.format_label), detail: 'Quick game · In progress', action: 'Report result' });
     }
     return out.map(a=>{const tournament=board.tournaments.find(t=>t.id===a.id);const participant=board.roster.find(p=>p.tournament_id===a.id&&p.profile_id===profileId);return {...a,inFlight:!tournament||(tournament.status!=='completed'&&!participant?.dropped)};}).sort((a, b) => { const priority = (x: typeof a) => x.table ? (board.tournaments.some(t => t.id === x.id) ? 0 : 2) : x.action === 'View round' || x.action === 'View standings' || x.action === 'Review places and finish' ? 1 : x.action === 'View final results' ? 4 : 3; return priority(a) - priority(b); });
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -19,17 +19,19 @@ export default function NewEventForm() {
   const [startDay, setStartDay] = useState(chicagoToday());
   const [endDay, setEndDay] = useState(chicagoToday());
 
-  async function handleCreate(formData: FormData) {
+  async function handleCreate(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (isCreating) return;
+    const formData = new FormData(event.currentTarget);
+    const startDate = String(formData.get('startDate') || '');
+    const endDate = String(formData.get('endDate') || '');
     setError('');
     const draftName=String(formData.get('name')||'').trim();
     if(!draftName || draftName.length>100){setError('Use an event name from 1 to 100 characters.');return;}
-    if(!/^\d{4}-\d{2}-\d{2}$/.test(startDay) || !/^\d{4}-\d{2}-\d{2}$/.test(endDay) || endDay<startDay){setError('End date must be on or after the start date.');return;}
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(startDate) || !/^\d{4}-\d{2}-\d{2}$/.test(endDate) || endDate<startDate){setError('End date must be on or after the start date.');return;}
     setIsCreating(true);
     try {
-      const name = formData.get('name') as string;
-      const startDate = formData.get('startDate') as string;
-      const endDate = formData.get('endDate') as string;
-      const res = await createEvent(name, startDate, endDate, null);
+      const res = await createEvent(draftName, startDate, endDate, null);
 
       if (res.success && res.eventId) {
         toast.success('Event created successfully!');
@@ -45,7 +47,7 @@ export default function NewEventForm() {
   return (
     <Card className="glass-panel border-border">
       <CardContent className="pt-6">
-        <form action={handleCreate} noValidate className="space-y-6">
+        <form onSubmit={handleCreate} noValidate className="space-y-6">
           <div className="space-y-2">
             <Label htmlFor="name">Event name</Label>
             <Input

@@ -960,6 +960,7 @@ export async function dropPlayer(tournamentId: string, participantId: string): P
   if (!allowed) return { success: false, message: 'Choose your name or open the house screen first.' };
   const tournament = await tournamentOf(supabase, tournamentId);
   if (!tournament?.event_id) return { success: false, message: 'Tournament not found.' };
+  if (tournament.status === 'completed') return { success: false, message: 'The tournament is finished.' };
   const gate = await requireMember(tournament.event_id, operator);
   if (gate.error) return { success: false, message: gate.error };
 

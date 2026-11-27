@@ -1,3 +1,4 @@
+import { quickGameLabel } from '@/lib/weekend';
 import { withLiveSnapshot } from '@/lib/live-page';
 import {displayDay} from '@/lib/display-day';
 import {safeNext} from '@/lib/continuation';
@@ -33,7 +34,7 @@ async function QuickMatchPage({
   const finished = players.length > 0 && players.every((player) => player.result);
   const canReport = board.canManage && players.some((player) => player.profile_id);
   const canDelete = board.canManage && !finished;
-  const title = match.table_label || match.format_label || 'Quick match';
+  const title = match.table_label || quickGameLabel(match.game_type, match.format_label);
   const eventHref = `/events/${id}`;
   const from=safeNext((await searchParams).from);const back=from.startsWith(eventHref+'/history')?from:null;
   const draw = finished && players.every((player) => player.result === 'draw');

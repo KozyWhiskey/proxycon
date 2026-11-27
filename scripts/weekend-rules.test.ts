@@ -10,6 +10,8 @@ import {
   draftRound1,
   finalHasWinner,
   emptyDraftSeats,
+  eachDate,
+  quickGameLabel,
   manualTieGroups,
   matchWinPercentage,
   opponentMatchWin,
@@ -215,7 +217,8 @@ assert.equal(chartSeatCount([], 0), 4);
 assert.equal(chartSeatCount([0, 0, 0], 3), 4);
 assert.equal(chartSeatCount([1, 2, 3, 4, 5, 6], 6), 6);
 assert.equal(chartSeatCount([1, 2, 9], 3), 9);
-assert.equal(chartSeatCount([1], 6), 4);
+assert.equal(chartSeatCount([1], 6), 6);
+assert.equal(chartSeatCount([], 12), 12);
 assert.equal(podForSeat(2, 2, 8), 1);
 assert.equal(podForSeat(2, 5, 8), 2);
 assert.equal(podForSeat(1, 2, 8), 1);
@@ -242,6 +245,9 @@ assert.match(chicagoToday(new Date('2026-10-22T04:30:00Z')), /^2026-10-21$/);
 
 
 // An optional final cannot award places until it has a decisive result.
+assert.equal(quickGameLabel('commander_15', '$15'), 'Commander · $15');
+assert.equal(quickGameLabel('custom', 'Kitchen table'), 'Kitchen table');
+assert.equal(eachDate('2026-11-25', '2026-12-20').at(-1), '2026-12-20');
 assert.equal(finalHasWinner([null, null]), false);
 assert.equal(finalHasWinner(['win', null]), false);
 assert.equal(finalHasWinner(['draw', 'draw']), false);
@@ -260,7 +266,7 @@ assert.deepEqual(resolveTieOrder([], {}), []);
 
 // Fill empty must use holes in the visible chart before adding higher seat numbers.
 assert.deepEqual(emptyDraftSeats([], [], 0), [1, 2, 3, 4]);
-assert.deepEqual(emptyDraftSeats([3, 0, 0, 0, 0, 0], [3], 6), [1, 2, 4]);
+assert.deepEqual(emptyDraftSeats([3, 0, 0, 0, 0, 0], [3], 6), [1, 2, 4, 5, 6]);
 assert.deepEqual(emptyDraftSeats([1, 2, 4, 5, 6, 0], [1, 2, 4, 5, 6], 6), [3]);
 assert.deepEqual(emptyDraftSeats([1, 2, 3, 7], [1, 2, 3], 3), [4, 5, 6, 7]);
 

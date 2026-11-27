@@ -1,3 +1,4 @@
+import { quickGameLabel } from '@/lib/weekend';
 import { withLiveSnapshot } from '@/lib/live-page';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -70,7 +71,7 @@ async function PlayPage({
             const names = matchPlayers(board, match.id).map((player) => player.name).join(' · ');
             return (
               <Link key={match.id} href={`/events/${id}/play?again=${match.id}`} className="text-sm text-link">
-                {match.format_label || match.game_type}
+                {quickGameLabel(match.game_type, match.format_label)}
                 {names ? ` · ${names}` : ''}
               </Link>
             );

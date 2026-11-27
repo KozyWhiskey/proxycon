@@ -6,11 +6,10 @@ import { AddPlayers } from '@/components/events/add-players';
 import { addTournamentPlayer } from '@/app/weekend/actions';
 import Link from 'next/link';
 import { gamesWonFor, currentRound, matchPlayers, nameOf, standingsFor, type EventBoard } from '@/lib/event-board';
-import { chartSeatCount, manualTieGroups, needsSeats, placeLabel, podForSeat, tournamentLabel, tournamentRoundPhase, type HistoryMatch } from '@/lib/weekend';
+import { chartSeatCount, finalHasWinner, manualTieGroups, needsSeats, placeLabel, podForSeat, tournamentLabel, tournamentRoundPhase, type HistoryMatch } from '@/lib/weekend';
 import {
   addSeat,
   clearPairings,
-  dropPlayer,
   joinTournament,
   postPairings,
   startRound,
@@ -22,7 +21,7 @@ import { MatchReporter } from '@/components/weekend/match-reporter';
 import { RoundClock } from '@/components/weekend/round-clock';
 import { SeatRandomizer } from '@/components/weekend/seat-randomizer';
 import { SeatChart } from '@/components/weekend/seat-chart';
-import { RoundEditor, SealedSwap } from '@/components/weekend/tournament-tools';
+import { DropPlayerButton, RoundEditor, SealedSwap } from '@/components/weekend/tournament-tools';
 import { GameStatus } from '@/components/events/arena-ui';
 import { ManaIdentity } from '@/components/ui/mana-identity';
 import { RoomDialog, MatchPages, RoomFocus, StandingsPages } from '@/components/events/arena-controls';
@@ -41,7 +40,7 @@ export function TournamentRoom({board,selected}:{board:EventBoard;selected?:stri
           <p className="eyebrow">House / Tournament room</p>
           <h1>{board.event.name}</h1>
           <p className="subtle mt-2">
-            <Link href={`/events/${id}`}>← Play</Link>
+            <Link prefetch={false} href={`/events/${id}`}>← Play</Link>
             {' · '}
             <Link href={`/events/${id}/manage`}>Event tools</Link>{' · '}<Link href="/events">Events</Link>
           </p>
@@ -110,7 +109,9 @@ function TournamentDesk({ board, eventId, tournamentId }: { board: EventBoard; e
   const showClock = started && row.status !== 'completed' && row.clock_round === round.round && row.clock_remaining_seconds != null && !finalMatch && round.matches.some(match => matchPlayers(board, match.id).some(seat => !seat.result));
   const showRoundActions = posted && canRun;
   const finalPlayers = finalMatch ? matchPlayers(board, finalMatch.id) : [];
-  const finalWaiting = Boolean(finalMatch && finalPlayers.some((seat) => !seat.result));
+  const finalWaiting = Boolean(finalMatch && !finalHasWinner(finalPlayers.map((seat) => seat.result)));
+  const finalNeedsWinner = finalWaiting && finalPlayers.length > 0 && finalPlayers.every((seat) => seat.result);
+  const finalStatus = finalNeedsWinner ? 'Final needs a winner' : 'Final in progress';
   const allReported = round.matches.length > 0 && round.matches.every(match => matchPlayers(board, match.id).length > 0 && matchPlayers(board, match.id).every(seat => seat.result));
   const readyToFinish = round.round >= (row.max_rounds || 1) && allReported && !finalWaiting;
   const unseated = joined.filter(person => !person.draft_seat);
@@ -174,7 +175,7 @@ function TournamentDesk({ board, eventId, tournamentId }: { board: EventBoard; e
               <h2 className={round.round ? 'room-round' : 'room-setup-title'}>
                 {finalWaiting ? 'Final' : round.round ? <>Round {round.round}<span className="room-of"> of {row.max_rounds}</span></> : row.name}
               </h2>
-              <GameStatus state={finalWaiting?'live':phase.status}>{finalWaiting ? 'Final in progress' : phase.label}</GameStatus>
+              <GameStatus state={finalWaiting?(finalNeedsWinner?'attention':'live'):phase.status}>{finalWaiting ? finalStatus : phase.label}</GameStatus>
               </div>
               <div className="room-round-details">
               <p className="room-status-line">
@@ -214,6 +215,7 @@ function TournamentDesk({ board, eventId, tournamentId }: { board: EventBoard; e
                 <ActButton label="Clear pairings" variant="outline" action={clearPairings.bind(null, row.id)} />
               </div>
             )}
+            {finalNeedsWinner && canRun && <Button asChild><a href={`#table-${finalMatch?.id}`}>Correct final result</a></Button>}
             {readyToFinish && canRun && <Button asChild><a href={`#finish-review-${row.id}`}>Review places and finish</a></Button>}
           </header>
         <div className="room-main">
@@ -372,15 +374,19 @@ function TournamentDesk({ board, eventId, tournamentId }: { board: EventBoard; e
             <details className="disclosure">
               <summary>End tournament early</summary>
               <div className="room-quiet-body">
-                <FinishForm
-            allowFinal={!finalMatch}
-                  tournamentId={row.id}
-                  ranked={standings.map((player) => ({ id: player.id, name: player.name }))}
-                  tieGroups={ties}
-                  prizes={[row.prize_1st, row.prize_2nd, row.prize_3rd]}
-                  finalResult={finalPlayers.map(player => ({ id: player.participant_id || '', result: player.result }))}
-                  early
-                />
+                {openNames.length ? (
+                  <p className="subtle">Report the current round before ending early. Still open: {openNames.join(', ')}.</p>
+                ) : (
+                  <FinishForm
+                    allowFinal={allReported && !finalMatch}
+                    tournamentId={row.id}
+                    ranked={standings.map((player) => ({ id: player.id, name: player.name }))}
+                    tieGroups={ties}
+                    prizes={[row.prize_1st, row.prize_2nd, row.prize_3rd]}
+                    finalResult={finalPlayers.map(player => ({ id: player.participant_id || '', result: player.result }))}
+                    early
+                  />
+                )}
               </div>
             </details>
           )}
@@ -391,7 +397,17 @@ function TournamentDesk({ board, eventId, tournamentId }: { board: EventBoard; e
                 <div key={person.id} className="room-player-row">
                   <span>{nameOf(board, person.profile_id)}{person.dropped ? ' · dropped' : ''}</span>
                   {!person.dropped && row.status !== 'completed' && (
-                    <ActButton label="Drop" variant="ghost" action={dropPlayer.bind(null, row.id, person.id)} />
+                    <DropPlayerButton
+                      tournamentId={row.id}
+                      participantId={person.id}
+                      name={nameOf(board, person.profile_id)}
+                      consequence={posted
+                        ? 'Posted pairings will be cleared. Post the round again after the drop.'
+                        : [...round.matches, ...(finalMatch ? [finalMatch] : [])].some(match =>
+                            match.started_at && matchPlayers(board, match.id).some(seat => seat.participant_id === person.id && !seat.result))
+                          ? 'The open match will count as a loss for this player and a win for their opponent.'
+                          : 'This player will leave the field. Played results stay.'}
+                    />
                   )}
                 </div>
               ))}
@@ -429,7 +445,7 @@ function TableCard({
 
 
   return (
-    <article className={`room-table${open ? ' is-open' : ''}${reported ? ' is-settled' : ''}${bye ? ' is-bye' : ''}${yours ? ' is-yours' : ''}`}>
+    <article id={`table-${match.id}`} className={`room-table${open ? ' is-open' : ''}${reported ? ' is-settled' : ''}${bye ? ' is-bye' : ''}${yours ? ' is-yours' : ''}`}>
       <div className="room-table-top">
         <div><h3>{label}</h3>{board.canManage&&!bye&&<TableLabel matchId={match.id} label={match.table_label||''}/>}</div>
         <div className="room-table-flags">
@@ -521,7 +537,9 @@ function switchPhase(board: EventBoard, tournament: EventBoard['tournaments'][nu
   const posted = round.matches.length > 0 && round.matches.every((match) => !match.started_at);
   const started = round.matches.some((match) => match.started_at);
   const finalMatch = board.matches.find((match) => match.tournament_id === tournament.id && match.is_final);
-  const finalWaiting = Boolean(finalMatch && matchPlayers(board, finalMatch.id).some((seat) => !seat.result));
+  const finalists = finalMatch ? matchPlayers(board, finalMatch.id) : [];
+  const finalWaiting = Boolean(finalMatch && !finalHasWinner(finalists.map((seat) => seat.result)));
+  const finalNeedsWinner = finalists.length > 0 && finalists.every(seat => seat.result);
   const allReported = round.matches.length > 0 && round.matches.every((match) => {
     const seats = matchPlayers(board, match.id);
     return seats.length > 0 && seats.every((seat) => seat.result);
@@ -539,7 +557,7 @@ function switchPhase(board: EventBoard, tournament: EventBoard['tournaments'][nu
     clockAnchor: tournament.clock_anchor,
     durationMinutes: tournament.round_duration_minutes || 50,
   });
-  return finalWaiting&&tournament.status!=='completed'?{...phase,status:'live' as const,label:'Final in progress',short:'Final'}:phase;
+  return finalWaiting&&tournament.status!=='completed'?{...phase,status: finalNeedsWinner ? 'attention' as const : 'live' as const, label: finalNeedsWinner ? 'Final needs a winner' : 'Final in progress', short: finalNeedsWinner ? 'Final needs winner' : 'Final'}:phase;
 }
 
 function pickTournament(board: EventBoard, limited: EventBoard['tournaments'], requested?: string) {

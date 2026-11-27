@@ -21,7 +21,7 @@
     "test:deck-builder-browser": "node scripts/deck-builder-browser.test.mjs",
     "test:deck-memory-save": "node scripts/deck-memory-save.test.mjs && node scripts/deck-memory-save-api.test.mjs",
     "test:deck-memory-catalog": "node scripts/deck-memory-catalog.test.mjs",
-    "test:weekend-usability": "node scripts/weekend-usability.test.mjs && node scripts/weekend-usability-db.test.mjs",
+    "test:weekend-usability": "node scripts/weekend-usability.test.mjs && node scripts/weekend-usability-db.test.mjs && node scripts/weekend-explicit-membership.test.mjs",
     "test:weekend-review": "node scripts/weekend-usability.test.mjs && node scripts/weekend-final-action.test.mjs",
     "test:weekend-review-browser": "node scripts/weekend-review-browser.test.mjs",
     "test:weekend-rules": "node --experimental-strip-types scripts/weekend-rules.test.ts",

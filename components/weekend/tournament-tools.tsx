@@ -1,10 +1,35 @@
 'use client';
 
 import { useState } from 'react';
-import { moveSeat, renameTable, setMatchDay, setTournamentSetup, swapSealedPair } from '@/app/weekend/actions';
+import { dropPlayer, moveSeat, renameTable, setMatchDay, setTournamentSetup, swapSealedPair } from '@/app/weekend/actions';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useAction } from '@/components/weekend/act-button';
+
+export function DropPlayerButton({ tournamentId, participantId, name, consequence }: {
+  tournamentId: string;
+  participantId: string;
+  name: string;
+  consequence: string;
+}) {
+  const [reviewedConsequence, setReviewedConsequence] = useState<string | null>(null);
+  const { pending, run } = useAction();
+
+  if (reviewedConsequence !== consequence) {
+    return <Button type="button" variant="ghost" aria-label={`Drop ${name}`} disabled={pending} onClick={() => setReviewedConsequence(consequence)}>Drop</Button>;
+  }
+
+  return <div role="group" aria-label={`Confirm drop for ${name}`} className="space-y-2">
+    <p>Drop {name}? {consequence}</p>
+    <div className="action-row">
+      <Button type="button" variant="destructive" disabled={pending} onClick={async () => {
+        const result = await run(() => dropPlayer(tournamentId, participantId));
+        if (result.success) setReviewedConsequence(null);
+      }}>{pending ? 'Dropping…' : `Confirm drop for ${name}`}</Button>
+      <Button type="button" variant="outline" disabled={pending} onClick={() => setReviewedConsequence(null)}>Cancel</Button>
+    </div>
+  </div>;
+}
 
 export function RoundEditor({
   tournamentId,
@@ -138,11 +163,13 @@ export function SealedSwap({ tournamentId, players }: { tournamentId: string; pl
 export function MovePlayer({
   tournamentId,
   participantId,
+  name,
   seat,
   seatCount,
 }: {
   tournamentId: string;
   participantId: string;
+  name: string;
   seat: number | null;
   seatCount: number;
 }) {
@@ -150,7 +177,8 @@ export function MovePlayer({
   const options = Array.from({ length: Math.max(seatCount, seat || 0) }, (_, index) => index + 1);
   return (
     <select
-      className="h-9 rounded-md border border-border bg-card px-2 text-sm"
+      aria-label={`Draft seat for ${name}`}
+      className="h-11 rounded-md border border-border bg-card px-2 text-sm"
       value={seat || ''}
       disabled={pending}
       onChange={(event) => run(() => moveSeat(tournamentId, participantId, Number(event.target.value)))}

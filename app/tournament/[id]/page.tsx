@@ -13,7 +13,7 @@ import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { createClient } from '@/utils/supabase/server';
 import { gamesWonFor, loadTournamentBoard, matchPlayers, nameOf, standingsFor, currentRound } from '@/lib/event-board';
-import { chartSeatCount, manualTieGroups, needsSeats, podForSeat, tournamentLabel, tournamentRoundPhase, type HistoryMatch } from '@/lib/weekend';
+import { chartSeatCount, finalHasWinner, manualTieGroups, needsSeats, podForSeat, tournamentLabel, tournamentRoundPhase, type HistoryMatch } from '@/lib/weekend';
 import {
   addSeat,
   clearPairings,
@@ -29,6 +29,7 @@ import { MatchReporter } from '@/components/weekend/match-reporter';
 import { RoundClock } from '@/components/weekend/round-clock';
 import { SeatRandomizer } from '@/components/weekend/seat-randomizer';
 import { SeatChart } from '@/components/weekend/seat-chart';
+import { Button } from '@/components/ui/button';
 import { MovePlayer, RoundEditor, SealedSwap } from '@/components/weekend/tournament-tools';
 import { GameStatus } from '@/components/events/arena-ui';
 import { deckMemoriesEnabled } from '@/lib/deck-memory-config';
@@ -93,7 +94,9 @@ async function TournamentPage({ params,searchParams }: { params: Promise<{ id: s
       return players.map((player) => player.name).join(' vs ');
     });
   const finalPlayers = finalMatch ? matchPlayers(board, finalMatch.id) : [];
-  const finalWaiting = Boolean(finalMatch && finalPlayers.some((seat) => !seat.result));
+  const finalWaiting = Boolean(finalMatch && !finalHasWinner(finalPlayers.map((seat) => seat.result)));
+  const finalNeedsWinner = finalWaiting && finalPlayers.length > 0 && finalPlayers.every((seat) => seat.result);
+  const finalStatus = finalNeedsWinner ? 'Final needs a winner' : 'Final in progress';
   const allReported = round.matches.length > 0 && round.matches.every((match) => {
     const seats = matchPlayers(board, match.id);
     return seats.length > 0 && seats.every((seat) => seat.result);
@@ -112,7 +115,7 @@ async function TournamentPage({ params,searchParams }: { params: Promise<{ id: s
     clockAnchor: row.clock_anchor,
     durationMinutes: row.round_duration_minutes || 50,
   });
-  const statusLabel = finalWaiting ? 'Final in progress' : phase.label;
+  const statusLabel = finalWaiting ? finalStatus : phase.label;
   const statusState = phase.status;
   const settings = row.status !== 'completed' && board.canManage ? (
     <details className="disclosure tournament-settings"><summary>Tournament settings</summary><div>
@@ -189,7 +192,7 @@ async function TournamentPage({ params,searchParams }: { params: Promise<{ id: s
           {board.canManage && (
             matchPlayers(board, finalMatch.id).every((player) => player.result) ? (
               <details className="disclosure">
-                <summary>Correct result</summary>
+                <summary>{finalNeedsWinner ? 'Correct final result' : 'Correct result'}</summary>
                 <div>
                   <MatchReporter
                     matchId={finalMatch.id}
@@ -254,7 +257,7 @@ async function TournamentPage({ params,searchParams }: { params: Promise<{ id: s
           <Link href={`/events/${tournament.event_id}`} className="text-xs uppercase tracking-[0.2em] text-muted-foreground">Event</Link>
           <p className="font-mono text-xs uppercase tracking-[0.28em] text-link">{tournamentLabel(row.format)}{finalWaiting ? ' · Final' : round.round ? ` · Round ${round.round}` : ''}</p>
           <h1 className="font-heading text-4xl">{row.name}</h1>
-          <GameStatus state={finalWaiting?'live':statusState}>{statusLabel}</GameStatus>
+          <GameStatus state={finalWaiting?(finalNeedsWinner?'attention':'live'):statusState}>{statusLabel}</GameStatus>
           <p className="text-sm text-muted-foreground">
             {joined.length} players · {row.max_rounds} {row.max_rounds===1?'round':'rounds'}
             {row.pod_count === 2 ? ' · two pods' : ''}
@@ -291,6 +294,7 @@ async function TournamentPage({ params,searchParams }: { params: Promise<{ id: s
         )}
       </header>
 
+      {finalNeedsWinner && board.canManage && row.status !== 'completed' && <Button asChild><a href="#final">Correct final result</a></Button>}
       {board.canManage && row.status !== 'completed' && readyToFinish && (
         <section className="room-finish" aria-label="Finish tournament">
           <h3>Finish tournament</h3>
@@ -372,7 +376,7 @@ async function TournamentPage({ params,searchParams }: { params: Promise<{ id: s
               {joined.filter((person) => !person.draft_seat).map((person) => (
                 <div key={person.id} className="flex items-center justify-between">
                   <span>{nameOf(board, person.profile_id)}</span>
-                  <MovePlayer tournamentId={id} participantId={person.id} seat={null} seatCount={seatCount} />
+                  <MovePlayer tournamentId={id} participantId={person.id} name={nameOf(board, person.profile_id)} seat={null} seatCount={seatCount} />
                 </div>
               ))}
             </div>
@@ -382,19 +386,23 @@ async function TournamentPage({ params,searchParams }: { params: Promise<{ id: s
 
       {round.round===0&&<section className="panel"><h2>Setup readiness</h2><p>{joined.length} joined{needsSeats(row.format)?` · ${joined.filter(p=>p.draft_seat).length} seated`:null} · {row.max_rounds} rounds · {row.round_duration_minutes||50} minutes</p>{needsSeats(row.format)&&joined.some(p=>!p.draft_seat)&&<p>Needs a draft seat: {joined.filter(p=>!p.draft_seat).map(p=>nameOf(board,p.profile_id)).join(', ')}</p>}{!needsSeats(row.format)&&<p>Sealed has no draft seats. Round 1 pairs randomly.</p>}<p>{joined.length>=2&&<>Suggested rounds for {joined.length} players: {suggestedRounds(joined.length)}.</>}</p>{joined.length>=2&&board.canManage&&row.max_rounds!==suggestedRounds(joined.length)&&<ActButton variant="outline" label={"Use "+suggestedRounds(joined.length)+" rounds"} action={setTournamentSetup.bind(null,{tournamentId:id,maxRounds:suggestedRounds(joined.length)})}/>} {joined.length<2&&<p>Add at least two players before posting pairings.</p>}</section>}
       {row.status==='completed'?<>{finalSection}{standingsSection}{roundsSection}</>:<>{roundsSection}{finalSection}{standingsSection}</>}
-      {board.canManage && row.status !== 'completed' && row.field_locked && !readyToFinish && (
+      {board.canManage && row.status !== 'completed' && row.field_locked && !readyToFinish && !finalWaiting && (
         <details className="disclosure">
           <summary>End tournament early</summary>
           <div className="space-y-4">
-            <FinishForm
-            allowFinal={!finalMatch}
-              tournamentId={id}
-              ranked={standings.map((player) => ({ id: player.id, name: player.name }))}
-              tieGroups={ties}
-              prizes={[row.prize_1st, row.prize_2nd, row.prize_3rd]}
-              finalResult={finalPlayers.map((player) => ({ id: player.participant_id || '', result: player.result }))}
-              early
-            />
+            {openNames.length ? (
+              <p className="subtle">Report the current round before ending early. Still open: {openNames.join(', ')}.</p>
+            ) : (
+              <FinishForm
+                allowFinal={allReported && !finalMatch}
+                tournamentId={id}
+                ranked={standings.map((player) => ({ id: player.id, name: player.name }))}
+                tieGroups={ties}
+                prizes={[row.prize_1st, row.prize_2nd, row.prize_3rd]}
+                finalResult={finalPlayers.map((player) => ({ id: player.participant_id || '', result: player.result }))}
+                early
+              />
+            )}
           </div>
         </details>
       )}

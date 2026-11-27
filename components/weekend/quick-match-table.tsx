@@ -124,6 +124,7 @@ export function QuickMatchTable({
                   <span className="subtle">Deck (optional)</span>
                   <select
                     className="h-11 rounded-md border border-border bg-card px-3"
+                    aria-label={`Deck for ${player.name} (optional)`}
                     value={deckIds[profileId] || ''}
                     onChange={(event) => setDeckIds((current) => ({ ...current, [profileId]: event.target.value }))}
                   >

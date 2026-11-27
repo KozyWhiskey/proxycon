@@ -70,6 +70,12 @@ export function isCommanderFormat(id: string) {
   return COMMANDER_IDS.has(id);
 }
 
+export function quickGameLabel(id: string, label?: string | null) {
+  const format = QUICK_FORMATS.find((entry) => entry.id === id);
+  if (isCommanderFormat(id) && id !== "commander" && format) return "Commander · " + format.label;
+  return label || format?.label || id;
+}
+
 export function isTeamFormat(id: string) {
   return TEAM_IDS.has(id);
 }
@@ -105,7 +111,7 @@ export function eachDate(start: string, end: string): string[] {
   const days: string[] = [];
   const cursor = new Date(`${start}T12:00:00Z`);
   const last = new Date(`${end}T12:00:00Z`);
-  while (cursor <= last && days.length < 21) {
+  while (cursor <= last) {
     days.push(cursor.toISOString().slice(0, 10));
     cursor.setUTCDate(cursor.getUTCDate() + 1);
   }
@@ -132,9 +138,9 @@ export function clockwiseOrder(seatNumbers: number[]): { top: number[]; bottom: 
 }
 
 /** A draft opens with four seats. Added seats and assigned numbers raise the chart. Unseated players stay off it until someone adds a seat or fills the empty ones. */
-export function chartSeatCount(seatNumbers: number[], _joined: number) {
+export function chartSeatCount(seatNumbers: number[], joined: number) {
   const lastSeat = seatNumbers.reduce((max, seat) => Math.max(max, seat || 0), 0);
-  return Math.max(4, lastSeat);
+  return Math.max(4, lastSeat, joined);
 }
 
 /** Include visible unclaimed seats, even when they do not have placeholder rows. */
