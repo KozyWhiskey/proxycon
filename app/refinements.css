@@ -26,6 +26,19 @@
 .weekend-record-strip small { flex-basis:100%; color:var(--muted-ink); font-size:12px; }
 .hub-quick-actions { display:flex; flex-wrap:wrap; gap:10px; }
 .arena-hub .hub-quick-actions a { min-height:46px; font-size:14px; white-space:normal; text-align:center; line-height:1.25; gap:8px; }
+.arena-hub .hub-quick-actions:has(> .hub-tournament-action) {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  width:min(100%, 26rem);
+}
+.arena-hub .hub-quick-actions a > svg { flex:none; }
+.hub-tournament-action {
+  --action:var(--info);
+  --action-ink:var(--info-bg);
+  --action-hover:color-mix(in srgb, var(--info) 90%, var(--info-bg));
+  --action-pressed:color-mix(in srgb, var(--info) 94%, var(--info-bg));
+  --action-face:linear-gradient(180deg,var(--action-pressed),var(--action));
+}
 .slip-versus { font:500 15px var(--font-body),sans-serif; color:var(--muted-ink); margin-right:6px; }
 .match-slip .slip-opponent > .slip-action { display:inline-flex; align-items:center; justify-content:space-between; gap:18px; min-height:44px; padding:10px 14px; background:var(--action); color:var(--action-ink); border:1px solid var(--action); border-radius:8px; }
 .arena-hub .slip-opponent .slip-action { font-size:14px; background:var(--action); color:var(--action-ink); border:1px solid var(--action); border-radius:8px; }

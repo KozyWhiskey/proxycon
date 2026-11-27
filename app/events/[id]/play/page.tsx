@@ -6,6 +6,7 @@ import { loadEventBoard, matchPlayers } from '@/lib/event-board';
 import { commanderKey } from '@/lib/weekend';
 import { QuickMatchForm } from '@/components/weekend/quick-match-form';
 import { PageIntro } from '@/components/layout/page-intro';
+import { Button } from '@/components/ui/button';
 
 async function PlayPage({
   params,
@@ -41,12 +42,19 @@ async function PlayPage({
       <Link href={`/events/${id}`} className="subtle">← {board.event.name}</Link>
       <PageIntro
         compact
-        eyebrow="QUICK GAME"
-        title={recording?"Record a finished game":"Start a game"}
+        eyebrow={recording ? "CASUAL GAME" : undefined}
+        title={recording ? "Record a finished game" : "Casual game"}
         description={recording?"Choose the group and record who won.":"Choose a format and players. Add commanders now or at the table."}
       />
       {board.canManage ? (
         <section className="panel">
+          <div className="mb-4">
+            <Button asChild variant="link" className="px-0">
+              <Link href={`/events/${id}/play?mode=${recording ? 'start' : 'record'}`}>
+                {recording ? 'Start a casual game' : 'Record a finished game'}
+              </Link>
+            </Button>
+          </div>
           <QuickMatchForm
             key={(previous?.id || "new")+(recording?"record":"start")}
             mode={recording?"record":"start"} startDate={board.event.start_date} endDate={board.event.end_date}

@@ -5,7 +5,7 @@ import { PersonalGames } from '@/components/weekend/personal-games';
 import { roundName, personalAssignments } from '@/lib/weekend-view';
 import { AgendaPreview } from './agenda-preview';
 import { SavedGameNotice } from './saved-game-notice';
-import { Plus, ArrowUpRight, Monitor, Swords, Layers, ArrowRight, Users, Check, Trophy } from 'lucide-react';
+import { ArrowUpRight, Monitor, Swords, Layers, ArrowRight, Users, Check, Trophy } from 'lucide-react';
 import { type EventBoard, currentRound, matchPlayers, standingsFor } from '@/lib/event-board';
 import { tournamentLabel, isCommanderFormat } from '@/lib/weekend';
 import { eventDates } from '@/lib/display';
@@ -44,13 +44,24 @@ export function EventOverview({ board,preview=false }: { board: EventBoard;previ
   return <main className={`page event-overview arena-hub${personalAssignments(board).some(a=>a.inFlight) ? ' has-personal-games' : ''}`}>
     <header className="arena-event-header"><div><ManaDivider /><p className="eyebrow">THE PLAYGROUP / {eventDates(board.event.start_date, board.event.end_date)}</p><h1>{board.event.name}</h1><div className="arena-event-meta"><span><Users size={14} />{board.members.length} players</span><span><Swords size={14} />{live.length + quick.length} live games</span><span><Check size={14} />{completed.length} results</span></div></div></header>
     <SavedGameNotice eventId={id}/><PersonalGames board={board}/>
-    <div className="event-actions hub-quick-actions">{board.canManage ? <><Button asChild><Link href={`/events/${id}/play?mode=start`}><Plus size={17} />Start a game</Link></Button><Button variant="outline" asChild><Link href={`/events/${id}/play?mode=record`}>Record a finished game</Link></Button><Button variant="outline" asChild><Link href={`/events/${id}/tournaments/new`}><Layers size={16} />Create tournament</Link></Button></> : <ActButton label="Join event to play" action={joinEventById.bind(null, id)} />}</div>
+    <div className="event-actions hub-quick-actions">
+      {board.canManage ? (
+        <>
+          <Button asChild>
+            <Link href={`/events/${id}/play?mode=start`}><Swords size={17} aria-hidden="true" />Casual game</Link>
+          </Button>
+          <Button asChild className="hub-tournament-action">
+            <Link href={`/events/${id}/tournaments/new`}><Trophy size={17} aria-hidden="true" />Create tournament</Link>
+          </Button>
+        </>
+      ) : <ActButton label="Join event to play" action={joinEventById.bind(null, id)} />}
+    </div>
     <nav className="action-row weekend-tools" aria-label="Weekend tools"><Link href={`/events/${id}/agenda`}>Agenda</Link><Link href={`/events/${id}/history`}>Game history</Link><Link href={`/events/${id}/recap`}>Recap</Link></nav>
     <div className="arena-hub-grid"><div className="stack">
       <section><div className="arena-section-title"><h2><Swords size={18} />At the tables</h2><GameStatus state="live">{live.length + quick.length} live</GameStatus></div><div className="arena-live-grid">{live.map(tournamentCard)}{quick.map(m => {
         const players = matchPlayers(board, m.id);
         return <Link key={m.id} href={`/events/${id}/match/${m.id}`} className="arena-quick"><div className="arena-card-top"><span className="arena-format">{quickGameLabel(m.game_type, m.format_label)}</span><GameStatus state="live">In progress</GameStatus></div><div className="quick-players">{players.map(p => { const deck = board.decks.find(d => d.id === p.deck_id); return <div key={p.id}><DeckArt src={deck?.image_url} name={deck?.commander_name || p.name} /><span><strong>{p.name}</strong><small>{deck?.commander_name || 'Deck not set'}</small></span></div>; })}</div><div className="arena-card-bottom"><span className="arena-caption">{players.length}-player game</span><span className="arena-text-action">Open game <ArrowUpRight size={16} /></span></div></Link>;
-      })}</div>{!live.length && !quick.length && <div className="arena-empty"><Swords size={30} /><h3>No live games.</h3><p>Start a Commander game or open a draft when you’re ready.</p>{board.canManage && <Link href={`/events/${id}/play`}>Start a game <ArrowRight size={16} /></Link>}</div>}</section>
+      })}</div>{!live.length && !quick.length && <div className="arena-empty"><Swords size={30} /><h3>No live games.</h3><p>Casual games and tournaments will appear here once play starts.</p></div>}</section>
       {setup.length > 0 && <section><div className="arena-section-title"><h2><Layers size={18} />On deck</h2><span className="arena-caption">{setup.length} in setup</span></div><div className="arena-setup-grid">{setup.map(tournamentCard)}</div></section>}
       {!preview&&<Suspense fallback={<p className="subtle" role="status">Loading plans…</p>}><AgendaPreview eventId={id}/></Suspense>}
       <section className="arena-results"><div className="arena-section-title"><h2><Check size={18} />Results</h2><Link href={`/events/${id}/stats`}>All statistics <ArrowUpRight size={14} /></Link></div><details className="disclosure past-results"><summary>Past games & weekend results · {completed.length}</summary><div className="stack">{board.joined && <section className="weekend-record-strip" aria-label="Your event record"><div><span>Commander</span><strong>{record(false)}</strong></div><div><span>Tournament matches</span><strong>{record(true)}</strong></div><Link href={`/events/${id}/stats?view=players&player=${board.userId}`}>Your statistics <ArrowUpRight size={15} /></Link><small>Wins / losses / draws · This event</small></section>}<PersonalGames board={board} scope="past"/>{completed.slice(0, 5).map(m => {
