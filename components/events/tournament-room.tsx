@@ -5,8 +5,8 @@ import { Button } from '@/components/ui/button';
 import { AddPlayers } from '@/components/events/add-players';
 import { addTournamentPlayer } from '@/app/weekend/actions';
 import Link from 'next/link';
-import { gamesWonFor, currentRound, matchPlayers, nameOf, standingsFor, type EventBoard } from '@/lib/event-board';
-import { chartSeatCount, finalHasWinner, manualTieGroups, needsSeats, placeLabel, podForSeat, tournamentLabel, tournamentRoundPhase, type HistoryMatch } from '@/lib/weekend';
+import { gamesWonFor, currentRound, matchPlayers, nameOf, recordsBeforeRound, standingsFor, type EventBoard } from '@/lib/event-board';
+import { chartSeatCount, finalHasWinner, manualTieGroups, matchRecord, needsSeats, placeLabel, podForSeat, tournamentLabel, tournamentRoundPhase, type HistoryMatch } from '@/lib/weekend';
 import {
   addSeat,
   clearPairings,
@@ -90,6 +90,7 @@ function TournamentDesk({ board, eventId, tournamentId }: { board: EventBoard; e
   const started = round.matches.some((match) => match.started_at);
   const startedAt = round.matches.find((match) => match.started_at)?.started_at;
   const standings = standingsFor(board, tournamentId);
+  const entering = round.round > 1 ? recordsBeforeRound(board, tournamentId, round.round) : null;
   const history = historyFor(board, tournamentId);
   const ties = row.status === 'completed' ? [] : manualTieGroups(standings, history);
   const finalMatch = board.matches.find((match) => match.tournament_id === tournamentId && match.is_final);
@@ -152,6 +153,7 @@ function TournamentDesk({ board, eventId, tournamentId }: { board: EventBoard; e
         <section className="personal-games room-personal" aria-label="Your games">
           {personalMatches.map((match) => {
             const opponents = matchPlayers(board, match.id).filter((seat) => seat.profile_id !== board.userId);
+            const opponentRecord = entering && opponents[0]?.participant_id ? matchRecord(entering.get(opponents[0].participant_id)) : '';
             const table = tableName(match);
             return (
               <LiveSlip
@@ -159,7 +161,7 @@ function TournamentDesk({ board, eventId, tournamentId }: { board: EventBoard; e
                 href={`/tournament/${row.id}/match/${match.id}`}
                 kicker={opponents.length ? table : 'Bye'}
                 title={opponents.length ? opponents.map((seat) => seat.name).join(' / ') : 'You have the bye'}
-                detail={`${match.is_final ? 'Final' : `Round ${match.round_number || round.round}`} · ${match.started_at ? 'In progress' : 'Pairings posted'}`}
+                detail={`${match.is_final ? 'Final' : `Round ${match.round_number || round.round}`}${opponentRecord ? ` · Opponent ${opponentRecord}` : ''} · ${match.started_at ? 'In progress' : 'Pairings posted'}`}
                 record={mineStanding ? `${mineStanding.points} points · ${mineStanding.wins}–${mineStanding.losses}–${mineStanding.draws}` : undefined}
                 actionLabel={match.started_at ? 'Report result' : 'View match'}
               />
@@ -191,6 +193,7 @@ function TournamentDesk({ board, eventId, tournamentId }: { board: EventBoard; e
               )}
               </div>
               {round.round > 0 && row.status !== 'completed' && <div className="room-result-progress"><div className="arena-meter" role="progressbar" aria-label="Round results" aria-valuemin={0} aria-valuemax={Math.max(1, round.matches.length)} aria-valuenow={completedTables}><span style={{ width: `${completedTables / Math.max(1, round.matches.length) * 100}%` }} /></div><p className="room-note">{completedTables} / {round.matches.length} results in{openNames.length > 0 ? ` · Waiting on ${openNames.join(', ')}` : phase.key === 'ready' ? ' · Ready to finish' : ''}</p></div>}
+              {round.round > 1 && <p className="room-note">Players with the same record are paired. The record under each name is what they brought into this round.</p>}
               {posted && <p className="room-note">Pairings are posted. Start the round when tables are ready.</p>}
               {seating && <p className="room-note">{joined.length<2?'Add at least two players. ':''}{joined.length===0?'Choose players to assemble the field.':unseated.length?'Needs a seat: '+unseated.map(p=>nameOf(board,p.profile_id)).join(', '):'Seats ready.'} Post pairings, then start round 1.</p>}
               {board.joined && canRun && !mine && !row.field_locked && (
@@ -290,7 +293,7 @@ function TournamentDesk({ board, eventId, tournamentId }: { board: EventBoard; e
           {(round.matches.length > 0 || finalMatch) && (
             <MatchPages key={`${row.id}-${round.round}`}>
               {finalMatch && <TableCard key={finalMatch.id} board={board} match={finalMatch} posted={false} final />}
-              {[...round.matches].sort((a,b)=>(a.table_number||999)-(b.table_number||999)).map((match) => <TableCard key={match.id} board={board} match={match} posted={posted} />)}
+              {[...round.matches].sort((a,b)=>(a.table_number||999)-(b.table_number||999)).map((match) => <TableCard key={match.id} board={board} match={match} posted={posted} entering={entering} />)}
             </MatchPages>
           )}
 
@@ -340,7 +343,7 @@ function TournamentDesk({ board, eventId, tournamentId }: { board: EventBoard; e
                           </span>
                         </td>
                         <td className="pts">{player.points}</td>
-                        <td className="rec">{player.wins}–{player.losses}–{player.draws}</td>
+                        <td className="rec">{matchRecord(player)}</td>
                         <td className="minor">{gamesWonFor(board, tournamentId, player.id)}</td>
                         <td className="minor">{player.wins+player.losses+player.draws-player.byes>0?Math.round(player.omw*1000)/10+'%':'—'}</td>
                       </tr>
@@ -428,15 +431,23 @@ function TableCard({
   board,
   match,
   posted,
+  entering = null,
   final = false,
 }: {
   board: EventBoard;
   match: EventBoard['matches'][number];
   posted: boolean;
+  entering?: ReturnType<typeof recordsBeforeRound> | null;
   final?: boolean;
 }) {
   const players = matchPlayers(board, match.id);
   const bye = players.length === 1;
+  const brought = (participantId: string | null) => {
+    if (!entering || !participantId || (match.round_number || 0) < 2) return undefined;
+    return entering.get(participantId);
+  };
+  const left = brought(players[0]?.participant_id || null);
+  const right = brought(players[1]?.participant_id || null);
   const reported = players.length > 0 && players.every((player) => player.result);
   const open = Boolean(match.started_at) && !bye && players.some((player) => !player.result);
   const yours = Boolean(board.userId && !board.house && players.some((player) => player.profile_id === board.userId && !player.result));
@@ -458,10 +469,11 @@ function TableCard({
         </div>
       </div>
       {bye ? (
-        <p className="room-bye"><span>{players[0]?.name || 'Player'}</span> has the bye</p>
+        <p className="room-bye"><span>{players[0]?.name || 'Player'}</span> has the bye{left ? ` · ${matchRecord(left)}` : ''}</p>
       ) : (
-        <PlayerLine players={players} teams={false} scale="board" colors={Object.fromEntries(board.members.map(member => [member.id, member.color]))} />
+        <PlayerLine players={players} teams={false} scale="board" colors={Object.fromEntries(board.members.map(member => [member.id, member.color]))} records={[left, right]} />
       )}
+      {!bye && left && right && left.points !== right.points && <p className="room-down">Playing down a score group</p>}
       {reported && !bye && (
         <p className="room-score">
           {resultText(players)}
@@ -486,20 +498,22 @@ function PlayerLine({
   teams,
   scale,
   colors,
+  records,
 }: {
   players: ReturnType<typeof matchPlayers>;
   teams: boolean;
   scale: 'board' | 'side';
   colors: Record<string, string | null>;
+  records?: Array<{ wins: number; losses: number; draws: number; byes: number } | undefined>;
 }) {
   if (players.length === 0) return <p className="room-bye">Open</p>;
 
   if (!teams && players.length === 2) {
     return (
       <p className={`room-matchup${scale === 'side' ? ' is-side' : ''}`}>
-        <PlayerName player={players[0]} color={colors[players[0].profile_id || '']} />
+        <PlayerName player={players[0]} color={colors[players[0].profile_id || '']} record={records?.[0] ? matchRecord(records[0]) : undefined} />
         <span className="room-vs">VS</span>
-        <PlayerName player={players[1]} color={colors[players[1].profile_id || '']} away />
+        <PlayerName player={players[1]} color={colors[players[1].profile_id || '']} record={records?.[1] ? matchRecord(records[1]) : undefined} away />
       </p>
     );
   }
@@ -520,14 +534,17 @@ function PlayerName({
   player,
   away = false,
   color,
+  record,
 }: {
   player: ReturnType<typeof matchPlayers>[number];
   away?: boolean;
   color?: string | null;
+  record?: string;
 }) {
   return (
-    <span className={`room-side${away ? ' is-away' : ''}`}>
-      <ManaIdentity color={color} size={14} />{player.name}
+    <span className={`room-side${away ? ' is-away' : ''}${record ? ' has-record' : ''}`}>
+      <span className="room-side-name"><ManaIdentity color={color} size={14} />{player.name}</span>
+      {record ? <span className="room-side-record">{record}</span> : null}
     </span>
   );
 }

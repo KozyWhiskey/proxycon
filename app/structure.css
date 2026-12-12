@@ -220,6 +220,11 @@ details.disclosure:not([open])::details-content { display:none; height:0; overfl
 .room-wait { font-size:12px; letter-spacing:.08em; text-transform:uppercase; color:var(--muted-ink); font-weight:600; }
 .room-matchup { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); align-items:center; gap:8px 16px; margin-top:18px; }
 .room-side { display:flex; align-items:center; gap:.28em; min-width:0; font-family:var(--font-heading); font-size:clamp(32px,2.6vw,48px); font-weight:600; letter-spacing:-.035em; line-height:1.05; color:var(--ink); overflow-wrap:break-word; }
+.room-side-name { display:inline-flex; align-items:center; gap:.28em; min-width:0; }
+.room-side.has-record { flex-direction:column; align-items:flex-start; gap:2px; }
+.room-side.has-record.is-away { align-items:flex-end; }
+.room-side-record { font-family:var(--font-body), sans-serif; font-size:13px; font-weight:600; letter-spacing:0; line-height:1.2; color:var(--muted-ink); }
+.room-down { margin:-6px 0 14px; font-size:13px; font-weight:600; color:var(--muted-ink); }
 .room-side.is-away { justify-content:flex-end; text-align:right; }
 .room-vs { font-family:var(--font-heading); font-size:clamp(16px,1.5vw,22px); font-weight:600; letter-spacing:.14em; text-transform:uppercase; color:var(--link); }
 .room-matchup.is-side .room-side { font-size:clamp(26px,2vw,36px); }

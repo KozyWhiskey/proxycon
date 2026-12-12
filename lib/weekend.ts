@@ -503,7 +503,9 @@ function havePlayed(a: string, b: string, history: HistoryMatch[]) {
 function searchPairings(open: string[], history: HistoryMatch[], allowRematch: boolean): Pairing[] | null {
   if (open.length === 0) return [];
   const [first, ...rest] = open;
-  const candidates = rest.filter((other) => allowRematch || !havePlayed(first, other, history));
+  const candidates = rest
+    .filter((other) => allowRematch || !havePlayed(first, other, history))
+    .sort((a, b) => Number(havePlayed(first, a, history)) - Number(havePlayed(first, b, history)));
   for (const other of candidates) {
     const next = rest.filter((player) => player !== other);
     const tail = searchPairings(next, history, allowRematch);
@@ -512,6 +514,67 @@ function searchPairings(open: string[], history: HistoryMatch[], allowRematch: b
     }
   }
   return null;
+}
+
+/** Top half against bottom half. Two players in a group play each other. */
+function foldPairings(ids: string[], history: HistoryMatch[]): Pairing[] | null {
+  const half = ids.length / 2;
+  if (half < 1 || !Number.isInteger(half)) return null;
+  const pairs: Pairing[] = [];
+  for (let index = 0; index < half; index += 1) {
+    const player1 = ids[index];
+    const player2 = ids[index + half];
+    if (havePlayed(player1, player2, history)) return null;
+    pairs.push({ player1, player2, rematch: false });
+  }
+  return pairs;
+}
+
+function pairEvenGroup(ids: string[], history: HistoryMatch[]): Pairing[] {
+  return foldPairings(ids, history) || searchPairings(ids, history, false) || searchPairings(ids, history, true) || [];
+}
+
+function byRecord(records: Map<string, PlayerRecord>) {
+  return (a: { id: string; points: number }, b: { id: string; points: number }) => {
+    if (b.points !== a.points) return b.points - a.points;
+    return opponentMatchWin(records.get(b.id)!, records) - opponentMatchWin(records.get(a.id)!, records);
+  };
+}
+
+/** Pair one point group at a time. An odd group sends its lowest player into the next group. */
+function pairScoreGroups(
+  field: Array<{ id: string; points: number }>,
+  records: Map<string, PlayerRecord>,
+  history: HistoryMatch[],
+): Pairing[] {
+  const groups = new Map<number, Array<{ id: string; points: number }>>();
+  for (const player of field) {
+    const group = groups.get(player.points) || [];
+    group.push(player);
+    groups.set(player.points, group);
+  }
+  const pairings: Pairing[] = [];
+  let carried: Array<{ id: string; points: number }> = [];
+  const order = byRecord(records);
+  for (const points of [...groups.keys()].sort((a, b) => b - a)) {
+    const pool = [...carried, ...(groups.get(points) || [])].sort(order);
+    carried = [];
+    if (pool.length % 2 === 1) {
+      const lowest = pool.pop();
+      if (lowest) carried = [lowest];
+    }
+    if (pool.length > 0) pairings.push(...pairEvenGroup(pool.map((player) => player.id), history));
+  }
+  if (carried.length === 1) pairings.push({ player1: carried[0].id, player2: null, rematch: false });
+  else if (carried.length > 1) pairings.push(...pairEvenGroup(carried.map((player) => player.id), history));
+  return pairings;
+}
+
+export function matchRecord(record: { wins: number; losses: number; draws: number; byes?: number } | null | undefined) {
+  if (!record) return '';
+  const text = `${record.wins}–${record.losses}–${record.draws}`;
+  if (!record.byes) return text;
+  return record.byes === 1 ? `${text} · bye` : `${text} · ${record.byes} byes`;
 }
 
 export function swissPairings(
@@ -532,11 +595,7 @@ export function swissPairings(
     points: records.get(player.id)?.points || 0,
     byes: records.get(player.id)?.byes || 0,
   }));
-  const ordered = [...scored].sort((a, b) => {
-    if (b.points !== a.points) return b.points - a.points;
-    const omw = opponentMatchWin(records.get(b.id)!, records) - opponentMatchWin(records.get(a.id)!, records);
-    return omw;
-  });
+  const ordered = [...scored].sort(byRecord(records));
 
   let field = ordered;
   const pairings: Pairing[] = [];
@@ -548,10 +607,7 @@ export function swissPairings(
     }
   }
 
-  const ids = field.map((player) => player.id);
-  const clean = searchPairings(ids, history, false);
-  const paired = clean || searchPairings(ids, history, true) || [];
-  return [...pairings, ...paired];
+  return [...pairings, ...pairScoreGroups(field, records, history)];
 }
 
 export function commanderKey(name: string | null | undefined, partner: string | null | undefined) {
@@ -572,6 +628,9 @@ export interface StatGame {
   createdAt: string;
   commander: string | null;
   opponents: string[];
+  gamesWon?: number | null;
+  round?: number | null;
+  final?: boolean;
 }
 
 export interface Streak {

@@ -1,5 +1,5 @@
 'use client';
-import { useContext, useState } from 'react';
+import { useContext, useLayoutEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { matchOutcome, validTournamentScore } from '@/lib/match-outcome';
 import { reportMatch, currentMatchResult } from '@/app/weekend/actions';
@@ -10,6 +10,36 @@ import { Check } from 'lucide-react';
 import { ReportDialogContext } from './report-dialog-context';
 
 interface Player { id: string; name: string; team?: number | null; result?: string | null; gamesWon?: number | null; finishOrder?:number|null }
+
+/** The report dialog is centered, so a taller outcome preview would slide the clicked stepper up. */
+type HeldScoreControl = { button: HTMLButtonElement; top: number; dialog: HTMLElement | null; dialogTop: number };
+
+function scrollParent(node: HTMLElement) {
+  for (let current = node.parentElement; current; current = current.parentElement) {
+    const overflow = getComputedStyle(current).overflowY;
+    if ((overflow === 'auto' || overflow === 'scroll') && current.scrollHeight > current.clientHeight + 1) return current;
+  }
+  return null;
+}
+
+function restoreScoreControl(held: HeldScoreControl) {
+  const dialog = held.dialog;
+  if (dialog) {
+    const shift = dialog.getBoundingClientRect().top - held.dialogTop;
+    if (Math.abs(shift) >= 0.5) {
+      // Drop vertical centering and keep the top edge where the click happened, so later growth extends downward.
+      dialog.style.top = `${held.dialogTop}px`;
+      dialog.style.translate = '-50% 0px';
+      const overflow = held.dialogTop + dialog.getBoundingClientRect().height - (window.innerHeight - 16);
+      if (overflow > 0) dialog.style.maxHeight = `${Math.max(200, window.innerHeight - 16 - held.dialogTop)}px`;
+    }
+  }
+  const remain = held.button.getBoundingClientRect().top - held.top;
+  if (Math.abs(remain) < 0.5) return;
+  const scroller = scrollParent(held.button);
+  if (scroller) scroller.scrollTop += remain;
+  else window.scrollBy(0, remain);
+}
 
 export function MatchReporter({ matchId, players, teams = false, returnTo, showGamesWon = false, decks, consequence, finishingOrder=false, tournament = false }: {
   matchId: string; players: Player[]; teams?: boolean; returnTo?: string; showGamesWon?: boolean; decks?: Record<string, string>; tournament?: boolean; consequence?:string; finishingOrder?:boolean;
@@ -35,6 +65,7 @@ export function MatchReporter({ matchId, players, teams = false, returnTo, showG
   const [conflict,setConflict]=useState<typeof source|null>(null);
   const [saved, setSaved] = useState(false);
   const [dirty, setDirty] = useState(false);
+  const heldControl = useRef<HeldScoreControl | null>(null);
 
   if (version !== sourceVersion && !dirty) {
     setSourceVersion(version);
@@ -80,7 +111,10 @@ export function MatchReporter({ matchId, players, teams = false, returnTo, showG
     }
   }
 
-  function bump(playerId: string, delta: number) {
+  function bump(playerId: string, delta: number, event: React.MouseEvent<HTMLButtonElement>) {
+    const button = event.currentTarget;
+    const dialogNode = button.closest('[data-slot="dialog-content"]') as HTMLElement | null;
+    heldControl.current = { button, top: button.getBoundingClientRect().top, dialog: dialogNode, dialogTop: dialogNode?.getBoundingClientRect().top ?? 0 };
     dialog?.editing();
     setGames((current) => ({
       ...current,
@@ -91,6 +125,13 @@ export function MatchReporter({ matchId, players, teams = false, returnTo, showG
     setSaved(false);
     setDirty(true);
   }
+
+  useLayoutEffect(() => {
+    const held = heldControl.current;
+    if (!held) return;
+    heldControl.current = null;
+    restoreScoreControl(held);
+  }, [games]);
 
   return (
     <div className="match-reporter space-y-4" data-editing-result={dirty && !saved ? 'true' : undefined}>
@@ -111,9 +152,9 @@ export function MatchReporter({ matchId, players, teams = false, returnTo, showG
             <div key={player.id} className="score-stepper">
               <span>{player.name}</span>
               <div>
-                <Button type="button" aria-label={`Remove a game won by ${player.name}`} variant="outline" disabled={pending || !(games[player.id] || 0)} onClick={() => bump(player.id, -1)}>−</Button>
+                <Button type="button" aria-label={`Remove a game won by ${player.name}`} variant="outline" disabled={pending || !(games[player.id] || 0)} onClick={(event) => bump(player.id, -1, event)}>−</Button>
                 <output aria-label={`${player.name} games won`}>{games[player.id] || 0}</output>
-                <Button type="button" aria-label={`Add a game won by ${player.name}`} variant="outline" disabled={pending} onClick={() => bump(player.id, 1)}>+</Button>
+                <Button type="button" aria-label={`Add a game won by ${player.name}`} variant="outline" disabled={pending} onClick={(event) => bump(player.id, 1, event)}>+</Button>
               </div>
             </div>
           ))}
@@ -140,9 +181,9 @@ export function MatchReporter({ matchId, players, teams = false, returnTo, showG
                   <div key={player.id} className="score-stepper">
                     <span>{player.name}</span>
                     <div>
-                      <Button type="button" aria-label={`Remove a game won by ${player.name}`} variant="outline" disabled={pending || !(games[player.id] || 0)} onClick={() => bump(player.id, -1)}>−</Button>
+                      <Button type="button" aria-label={`Remove a game won by ${player.name}`} variant="outline" disabled={pending || !(games[player.id] || 0)} onClick={(event) => bump(player.id, -1, event)}>−</Button>
                       <output aria-label={`${player.name} games won`}>{games[player.id] || 0}</output>
-                      <Button type="button" aria-label={`Add a game won by ${player.name}`} variant="outline" disabled={pending} onClick={() => bump(player.id, 1)}>+</Button>
+                      <Button type="button" aria-label={`Add a game won by ${player.name}`} variant="outline" disabled={pending} onClick={(event) => bump(player.id, 1, event)}>+</Button>
                     </div>
                   </div>
                 ))}

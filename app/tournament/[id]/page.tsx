@@ -12,8 +12,8 @@ import { addTournamentPlayer } from '@/app/weekend/actions';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { createClient } from '@/utils/supabase/server';
-import { gamesWonFor, loadTournamentBoard, matchPlayers, nameOf, standingsFor, currentRound } from '@/lib/event-board';
-import { chartSeatCount, finalHasWinner, manualTieGroups, needsSeats, podForSeat, tournamentLabel, tournamentRoundPhase, type HistoryMatch } from '@/lib/weekend';
+import { gamesWonFor, loadTournamentBoard, matchPlayers, nameOf, recordsBeforeRound, standingsFor, currentRound } from '@/lib/event-board';
+import { chartSeatCount, finalHasWinner, manualTieGroups, matchRecord, needsSeats, podForSeat, tournamentLabel, tournamentRoundPhase, type HistoryMatch } from '@/lib/weekend';
 import {
   addSeat,
   clearPairings,
@@ -65,6 +65,7 @@ async function TournamentPage({ params,searchParams }: { params: Promise<{ id: s
   const started = round.matches.some((match) => match.started_at);
   const startedAt = round.matches.find((match) => match.started_at)?.started_at;
   const standings = standingsFor(board, id);
+  const enteringRound = selectedRound > 1 ? recordsBeforeRound(board, id, selectedRound) : null;
   const swissStandings=standingsFor(board,id,false);
   const history: HistoryMatch[] = [];
   for (const match of board.matches.filter((item) => item.tournament_id === id && !item.is_final)) {
@@ -138,6 +139,7 @@ async function TournamentPage({ params,searchParams }: { params: Promise<{ id: s
   const roundsSection=(<>      {round.round>0&&<nav className="action-row" aria-label="Round history">{[...new Set(board.matches.filter(m=>m.tournament_id===id&&!m.is_final).map(m=>m.round_number))].sort((a,b)=>(a||0)-(b||0)).map(r=><Link aria-current={selectedRound===r?'page':undefined} key={r} href={'/tournament/'+id+'?round='+r}>Round {r}</Link>)}{finalMatch&&<Link aria-current={query.round==='final'?'page':undefined} href={'/tournament/'+id+'?round=final#final'}>Final</Link>}<Link href={'/events/'+board.event.id+'/history?tournament='+id}>Game history</Link></nav>}
       {query.round!=='final'&&<section className="round-board space-y-3">
         <h2 className="font-heading text-2xl">{query.round==='final'?'Final':selectedRound ? `Round ${selectedRound}${row.status==='completed'?' · Results':viewingHistory ? ' · Previous results' : ' · Current round'}` : 'Pairings'}</h2>
+        {selectedRound > 1 && <p className="text-sm text-muted-foreground">Players with the same record are paired. Records below are what each player brought into this round.</p>}
         {viewingHistory && <Link className="text-link" href={'/tournament/'+id}>Return to live tournament →</Link>}
         {!viewingHistory && openNames.length > 0 && <p className="text-sm text-muted-foreground">Still open: {openNames.join(' · ')}</p>}
         <div className="round-match-grid">
@@ -146,7 +148,13 @@ async function TournamentPage({ params,searchParams }: { params: Promise<{ id: s
           const bye = players.length === 1;
           const reported = players.length > 0 && players.every((seat) => seat.result);
           const playing = Boolean(match.started_at) && !bye && !reported;
+          const brought = enteringRound;
+          const recordOf = (participantId: string | null) => participantId && brought ? matchRecord(brought.get(participantId)) : '';
+          const leftRecord = recordOf(players[0]?.participant_id || null);
+          const rightRecord = recordOf(players[1]?.participant_id || null);
           const matchup = bye ? `${players[0]?.name || 'Player'} has the bye` : players.map((player) => player.name).join(' vs ');
+          const recordLine = bye ? leftRecord : [leftRecord, rightRecord].filter(Boolean).join(' vs ');
+          const playingDown = Boolean(brought && players[0]?.participant_id && players[1]?.participant_id && brought.get(players[0].participant_id)?.points !== brought.get(players[1].participant_id)?.points);
           const table = tableName(match);
           return (
             <article id={`match-${match.id}`} key={match.id} className="match-card space-y-3 rounded-xl border border-border p-4">
@@ -154,6 +162,7 @@ async function TournamentPage({ params,searchParams }: { params: Promise<{ id: s
                 <div className="min-w-0">
                   <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted-foreground">{table}</p>
                   <h3 className="font-heading text-xl">{matchup}</h3>
+                  {recordLine && <p className="text-sm text-muted-foreground">{recordLine}{playingDown ? ' · playing down a score group' : ''}</p>}
                 </div>
                 <div className="flex flex-wrap items-center justify-end gap-2">
                   {match.is_rematch && <span className="text-xs uppercase tracking-widest text-link">Rematch</span>}
@@ -237,7 +246,7 @@ async function TournamentPage({ params,searchParams }: { params: Promise<{ id: s
                   <td className="py-2 font-heading">{index + 1}</td>
                   <td>{player.name}{player.dropped ? ' · dropped' : ''}</td>
                   <td>{player.points}</td>
-                  <td>{player.wins}–{player.losses}–{player.draws}</td>
+                  <td>{matchRecord(player)}</td>
                   <td>{gamesWonFor(board, id, player.id)}</td>
                   <td>{player.wins+player.losses+player.draws-player.byes>0?Math.round(player.omw*1000)/10+'%':'—'}</td>
                 </tr>

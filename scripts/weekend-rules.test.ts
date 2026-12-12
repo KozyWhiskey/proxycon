@@ -129,9 +129,39 @@ assert.deepEqual(swissPairings(
   ['a', 'c', 'b', 'd'].map((id, i) => ({ id, points: 0, byes: 0, seat: i + 1 })),
   dropHistory, () => 0, false,
 ), [
-  { player1: 'c', player2: 'd', rematch: false },
-  { player1: 'a', player2: 'b', rematch: false },
+  { player1: 'c', player2: 'a', rematch: false },
+  { player1: 'd', player2: 'b', rematch: false },
 ]);
+
+function win(player1: string, player2: string): HistoryMatch {
+  return { player1, player2, result1: 'win', result2: 'loss' };
+}
+
+// Eight-player round 3: the two 2–0 players play, even though the group below has already met.
+const twoUndefeated = swissPairings(
+  ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map((id, i) => ({ id, points: 0, byes: 0, seat: i + 1 })),
+  [
+    win('a', 'c'), win('b', 'd'), win('e', 'g'), win('f', 'h'),
+    win('a', 'e'), win('b', 'f'), win('c', 'g'), win('d', 'h'),
+  ],
+  () => 0,
+  false,
+);
+assert.ok(twoUndefeated.some((pair) => pair.player1 === 'a' && pair.player2 === 'b'));
+assert.equal(twoUndefeated.some((pair) => pair.rematch), false);
+
+// Three players at 2–0: the top two play, and the lowest plays into the next group.
+const threeUndefeated = swissPairings(
+  ['a', 'b', 'c', 'd', 'e', 'f'].map((id, i) => ({ id, points: 0, byes: 0, seat: i + 1 })),
+  [
+    win('a', 'd'), win('b', 'e'), win('c', 'f'),
+    win('a', 'e'), win('b', 'f'), win('c', 'd'),
+  ],
+  () => 0,
+  false,
+);
+assert.ok(threeUndefeated.some((pair) => pair.player1 === 'a' && pair.player2 === 'b'));
+assert.ok(threeUndefeated.some((pair) => (pair.player1 === 'c' || pair.player2 === 'c') && pair.player1 !== 'a' && pair.player2 !== 'a' && pair.player1 !== 'b' && pair.player2 !== 'b'));
 
 assert.deepEqual(streakFor(['win', 'win', 'draw', 'win']), { current: 1, best: 2 });
 assert.deepEqual(streakFor(['win', 'loss']), { current: 0, best: 1 });

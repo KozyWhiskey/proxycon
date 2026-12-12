@@ -1,5 +1,5 @@
 import type { EventBoard } from './event-board';
-import { rankPlayers, chicagoToday, needsSeats, type HistoryMatch, type Result } from './weekend';
+import { buildRecords, rankPlayers, chicagoToday, needsSeats, type HistoryMatch, type Result } from './weekend';
 export function nameOf(board: EventBoard, profileId: string | null | undefined) {
     if (!profileId)
         return 'Open seat';
@@ -19,10 +19,13 @@ export function currentRound(board: EventBoard, tournamentId: string) {
     const round = rounds.reduce((max, match) => Math.max(max, match.round_number || 0), 0);
     return { round, matches: rounds.filter((match) => (match.round_number || 0) === round && round > 0) };
 }
-export function standingsFor(board: EventBoard, tournamentId: string, official = true) {
-    const roster = board.roster.filter((person) => person.tournament_id === tournamentId && person.profile_id);
+function playedHistory(board: EventBoard, tournamentId: string, beforeRound?: number): HistoryMatch[] {
     const history: HistoryMatch[] = [];
-    for (const match of board.matches.filter((row) => row.tournament_id === tournamentId && !row.is_final)) {
+    for (const match of board.matches.filter((row) => {
+        if (row.tournament_id !== tournamentId || row.is_final) return false;
+        if (beforeRound != null && (row.round_number || 0) >= beforeRound) return false;
+        return true;
+    })) {
         const seats = matchPlayers(board, match.id).filter((seat) => seat.participant_id && seat.result);
         if (seats.length === 1) {
             history.push({ player1: seats[0].participant_id!, player2: null, result1: 'win', result2: null });
@@ -36,6 +39,18 @@ export function standingsFor(board: EventBoard, tournamentId: string, official =
             });
         }
     }
+    return history;
+}
+
+/** Records each player carried into this round. Results from the round itself are excluded. */
+export function recordsBeforeRound(board: EventBoard, tournamentId: string, roundNumber: number) {
+    const roster = board.roster.filter((person) => person.tournament_id === tournamentId && person.profile_id);
+    return buildRecords(roster.map((person) => person.id), playedHistory(board, tournamentId, roundNumber));
+}
+
+export function standingsFor(board: EventBoard, tournamentId: string, official = true) {
+    const roster = board.roster.filter((person) => person.tournament_id === tournamentId && person.profile_id);
+    const history = playedHistory(board, tournamentId);
     const ranked = rankPlayers(roster.map((person) => person.id), history);
     const standings = ranked.map((row) => {
         const person = roster.find((seat) => seat.id === row.id);

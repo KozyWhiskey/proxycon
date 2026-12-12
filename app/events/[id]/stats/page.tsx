@@ -31,6 +31,9 @@ async function EventStatsPage({ params }: { params: Promise<{ id: string }> }) {
         playedOn,
         createdAt: match.created_at || '',
         commander: deck ? commanderKey(deck.commander_name, deck.partner_name) : null,
+        gamesWon: seat.games_won,
+        round: match.round_number,
+        final: Boolean(match.is_final),
         opponents: seats.map((other) => other.profile_id!).filter((profileId) => profileId !== seat.profile_id),
       });
     }
